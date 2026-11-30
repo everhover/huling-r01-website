@@ -28,7 +28,7 @@ function createRingRenderer(canvas, options = {}) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!gl) {
     const fallback = document.createElement('img');
-    fallback.src = 'assets/cad-preview-rc01/silver.png?v=3';
+    fallback.src = 'assets/cad-preview-rc01/silver.png?v=4';
     fallback.alt=renderLocale==='en'?'HULING R01 ring':renderLocale==='ja'?'HULING R01 リング':'乎灵灵 R01 戒指';
     fallback.className = 'ring-fallback';
     canvas.style.visibility = 'hidden';
@@ -38,7 +38,7 @@ function createRingRenderer(canvas, options = {}) {
       available: true,
       resize() {},
       draw(view,width,height,led,finish = 'silver') {
-        fallback.src = refined ? `assets/cad-preview-rc01/${finish==='black'?'black':'silver'}.png?v=3` : 'assets/r01-silver-fallback.png';
+        fallback.src = refined ? `assets/cad-preview-rc01/${finish==='black'?'black':'silver'}.png?v=4` : 'assets/r01-silver-fallback.png';
         fallback.alt=`HULING R01 · ${finishNames[finish] || finishNames.silver}`;
         const size=Math.min(width,height)*view.size/.32;
         Object.assign(fallback.style,{
@@ -100,14 +100,13 @@ function createRingRenderer(canvas, options = {}) {
     }
     vec3 environment(vec3 r, float roughness) {
       if (refined) {
-        // Metallic surfaces reflect bright studio panels separated by dark cards.
-        float width=.035+roughness*.30;
-        float left=exp(-pow(abs((r.x+.48)/width),3.0))*smoothstep(-.8,.25,r.z);
-        float right=exp(-pow(abs((r.x-.72)/(.025+roughness*.20)),3.0));
-        float ceiling=smoothstep(.10,.65,-r.y)*(1.0-smoothstep(.65,.95,abs(r.x)));
-        float soft=pow(max(0.0,dot(r,normalize(vec3(-.6,-.8,1.4)))),mix(110.0,9.0,roughness));
-        float darkCard=1.0-.8*exp(-pow((r.x-.12)/(.10+roughness*.1),2.0));
-        return vec3((.025+2.8*left+1.6*right+1.15*ceiling+1.2*soft)*darkCard);
+        // Wide scrims integrate the reflection; no bright strips or negative cards.
+        float softPower=mix(4.0,2.15,roughness);
+        float key=pow(clamp(dot(r,normalize(vec3(-.60,-.63,.86))),0.0,1.0),softPower);
+        float bounce=pow(clamp(dot(r,normalize(vec3(.70,.28,.67))),0.0,1.0),softPower*.78);
+        float top=pow(clamp(dot(r,normalize(vec3(.08,-.89,-.37))),0.0,1.0),2.45);
+        float floorFill=.5+.5*dot(r,normalize(vec3(.18,.84,-.24)));
+        return vec3(.100+.53*key+.24*bounce+.23*top+.085*floorFill);
       }
       // Original study lighting stays available to the scroll prototype.
       float broad = pow(max(0.0,dot(r,normalize(vec3(-.6,-.8,1.4)))),mix(90.0,7.0,roughness));
@@ -145,27 +144,29 @@ function createRingRenderer(canvas, options = {}) {
       vec3 light=base*(.23+.53*diffuse+.13*fill)+environment(reflected,roughness)*(.32+.18*fresnel);
       if (refined) {
         float cadRim=smoothstep(.277,.342,abs(vLocal.z))*smoothstep(1.06,1.15,length(vLocal.xy));
-        roughness=.62;
-        if (material>.5 && material<1.5) roughness=.19;
-        if (material>1.5 && material<2.5) roughness=mix(.32,.20,cadRim);
-        if (material>3.5 && material<4.5) roughness=.28;
-        vec3 metalReflection=environment(reflected,roughness)*vec3(.91,.925,.94);
-        light=metalReflection+vec3(.015*diffuse+.008*fill);
-        if (material<.5) light=metalReflection*.62+vec3(.13+.08*diffuse+.02*fill);
-        if (material>.5 && material<1.5) light=metalReflection*.60+vec3(.085+.06*diffuse);
-        if (material>1.5 && material<2.5) light=metalReflection*.48+vec3(.12+.08*diffuse);
-        if (material>3.5 && material<4.5) light=metalReflection*.65+vec3(.12+.06*diffuse);
+        roughness=.75;
+        if (material>.5 && material<1.5) roughness=.55;
+        if (material>1.5 && material<2.5) roughness=mix(.67,.54,cadRim);
+        if (material>3.5 && material<4.5) roughness=.68;
+        vec3 studioBounce=environment(reflected,roughness)*vec3(.92,.955,1.0);
+        float wrapKey=smoothstep(-.25,.95,dot(n,normalize(vec3(-.45,-.65,1.0))));
+        float wrapFill=.5+.5*dot(n,normalize(vec3(.9,.36,.55)));
+        light=studioBounce+vec3(.025*wrapKey+.014*wrapFill);
+        if (material<.5) light=studioBounce*.43+vec3(.145+.175*wrapKey+.044*wrapFill)+fresnel*vec3(.012);
+        if (material>.5 && material<1.5) light=studioBounce*.56+vec3(.11+.13*wrapKey+.045*wrapFill);
+        if (material>1.5 && material<2.5) light=studioBounce*mix(.44,.52,cadRim)+vec3(.114+.13*wrapKey+.052*wrapFill)+cadRim*.025;
+        if (material>3.5 && material<4.5) light=studioBounce*.49+vec3(.145+.183*wrapKey+.035*wrapFill);
         if (material>2.5 && material<3.5) light=vec3(.012);
         if (blackCoat) {
-          light=vec3(.014,.016,.018)*(.55+.60*diffuse+.16*fill)
-            +environment(reflected,.82)*.025;
+          light=vec3(.014,.016,.018)*(.57+.64*wrapKey+.26*wrapFill)
+            +environment(reflected,.84)*.039;
         }
       }
       if (goldCoat) light*=vec3(1.10,.53,.32);
       float grain=noise(vLocal*550.0)-.5;
       if (material<.5 || (material>3.5 && material<4.5)) light+=grain*(blackCoat ? .0028 : (refined ? .038 : .045))*(goldCoat ? vec3(1.10,.53,.32) : vec3(1.0));
       if (material>1.5 && material<2.5) {
-        float brushed=sin(vLocal.z*1800.0+sin(theta*500.0))*.003;
+        float brushed=sin(vLocal.z*1800.0+sin(theta*500.0))*.0016;
         light+=brushed;
         if (refined) light+=(noise(vec3(theta*160.0,vLocal.z*1900.0,0.0))-.5)*.012;
       }
