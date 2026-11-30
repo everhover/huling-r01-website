@@ -406,7 +406,7 @@
  document.querySelectorAll('button[data-color]').forEach(button=>button.addEventListener('click',()=>{finish=button.dataset.color;document.querySelectorAll('button[data-color]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));drawInspector();document.querySelector('#color-caption').textContent=`${ui.chosen} · ${ui[finish]}`;queue()}));
  const inspectCanvas=document.querySelector('#finish-ring');
  const inspectRenderer=createRingRenderer(inspectCanvas,{refined:true});
- let inspection={rx:.89,ry:-.76,rz:.51,zoom:1};
+ let inspection={rx:-2.5788,ry:-2.2487,rz:-.4049,zoom:1};
  const pointers=new Map();let gesture=null;
  function drawInspector(){
   if(!inspectCanvas)return;
@@ -417,7 +417,7 @@
   inspectCanvas.dataset.finish=finish;
  }
  function zoom(value){inspection.zoom=clamp(value,.75,1.3);document.querySelector('#finish-zoom').value=String(Math.round(inspection.zoom*100));drawInspector();}
- function resetInspection(){inspection={rx:.89,ry:-.76,rz:.51,zoom:1};zoom(1);}
+ function resetInspection(){inspection={rx:-2.5788,ry:-2.2487,rz:-.4049,zoom:1};zoom(1);}
  inspectCanvas.addEventListener('pointerdown',e=>{inspectCanvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});gesture=null;});
  inspectCanvas.addEventListener('pointermove',e=>{
   if(!pointers.has(e.pointerId))return;
@@ -429,7 +429,7 @@
  inspectCanvas.addEventListener('wheel',e=>{e.preventDefault();zoom(inspection.zoom-e.deltaY*.001);},{passive:false});
  inspectCanvas.addEventListener('keydown',e=>{const directions={ArrowLeft:[0,-.15],ArrowRight:[0,.15],ArrowUp:[-.15,0],ArrowDown:[.15,0]};if(directions[e.key]){e.preventDefault();inspection.rx+=directions[e.key][0];inspection.ry+=directions[e.key][1];drawInspector();}if(e.key==='Home'){e.preventDefault();resetInspection();}});
  document.querySelector('#finish-zoom').addEventListener('input',e=>zoom(Number(e.target.value)/100));
- document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{const presets={controls:{rx:1.24,ry:-.88,rz:-.14},sensors:{rx:-.086,ry:.61,rz:-.35},side:{rx:.1,ry:-1.15,rz:-.5}};inspection={...inspection,...presets[b.dataset.view]};drawInspector();}));
+ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{const presets={controls:{rx:1.24,ry:-.88,rz:-.14},sensors:{rx:-.086,ry:.61,rz:-.35},engraving:{rx:-2.5788,ry:-2.2487,rz:-.4049},side:{rx:.1,ry:-1.15,rz:-.5}};inspection={...inspection,...presets[b.dataset.view]};drawInspector();}));
  document.querySelector('#finish-reset').addEventListener('click',resetInspection);
  addEventListener('resize',()=>{if(last.scene===6)drawInspector()});
  function jumpToHash(){
