@@ -28,7 +28,7 @@ function createRingRenderer(canvas, options = {}) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!gl) {
     const fallback = document.createElement('img');
-    fallback.src = 'assets/cad-preview-rc01/studio-silver.png?v=8';
+    fallback.src = 'assets/cad-preview-rc01/studio-silver.png?v=9';
     fallback.alt=renderLocale==='en'?'HULING R01 ring':renderLocale==='ja'?'HULING R01 リング':'乎灵灵 R01 戒指';
     fallback.className = 'ring-fallback';
     canvas.style.visibility = 'hidden';
@@ -38,7 +38,7 @@ function createRingRenderer(canvas, options = {}) {
       available: true,
       resize() {},
       draw(view,width,height,led,finish = 'silver') {
-        fallback.src = refined ? `assets/cad-preview-rc01/studio-${finish==='black'?'black':'silver'}.png?v=8` : 'assets/r01-silver-fallback.png';
+        fallback.src = refined ? `assets/cad-preview-rc01/studio-${finish==='black'?'black':'silver'}.png?v=9` : 'assets/r01-silver-fallback.png';
         fallback.alt=`HULING R01 · ${finishNames[finish] || finishNames.silver}`;
         const size=Math.min(width,height)*view.size/.32;
         Object.assign(fallback.style,{
@@ -226,6 +226,12 @@ function createRingRenderer(canvas, options = {}) {
       }
       if (material>10.5) light=vec3(.36)+environment(reflected,.14)*.3;
       if (refined && (material<2.5 || (material>3.5 && material<4.5))) {
+        // Lift the existing wide reflection in middle values, not its peaks.
+        // A soft shoulder keeps the polished liner readable on a dark page.
+        float luminance=max(0.0,dot(light,vec3(.2126,.7152,.0722)));
+        float lift=.49/(1.0+luminance*.83);
+        vec3 softFill=vec3(.049,.051,.054)/(1.0+luminance*.76);
+        light=light*(1.0+(blackCoat?.28:1.0)*lift)+(blackCoat?.13:1.0)*softFill;
         light=light/(vec3(1.0)+light);
         light=pow(max(light,vec3(0.0)),vec3(1.0/2.2));
       } else {
