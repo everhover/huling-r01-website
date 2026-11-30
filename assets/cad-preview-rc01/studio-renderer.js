@@ -28,7 +28,7 @@ function createRingRenderer(canvas, options = {}) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!gl) {
     const fallback = document.createElement('img');
-    fallback.src = 'assets/cad-preview-rc01/studio-silver.png?v=6';
+    fallback.src = 'assets/cad-preview-rc01/studio-silver.png?v=7';
     fallback.alt=renderLocale==='en'?'HULING R01 ring':renderLocale==='ja'?'HULING R01 リング':'乎灵灵 R01 戒指';
     fallback.className = 'ring-fallback';
     canvas.style.visibility = 'hidden';
@@ -38,7 +38,7 @@ function createRingRenderer(canvas, options = {}) {
       available: true,
       resize() {},
       draw(view,width,height,led,finish = 'silver') {
-        fallback.src = refined ? `assets/cad-preview-rc01/studio-${finish==='black'?'black':'silver'}.png?v=6` : 'assets/r01-silver-fallback.png';
+        fallback.src = refined ? `assets/cad-preview-rc01/studio-${finish==='black'?'black':'silver'}.png?v=7` : 'assets/r01-silver-fallback.png';
         fallback.alt=`HULING R01 · ${finishNames[finish] || finishNames.silver}`;
         const size=Math.min(width,height)*view.size/.32;
         Object.assign(fallback.style,{
@@ -60,6 +60,7 @@ function createRingRenderer(canvas, options = {}) {
     uniform float uScale;
     uniform float uPress;
     varying vec3 vNormal;
+    varying vec3 vLocalNormal;
     varying vec3 vPosition;
     varying vec3 vLocal;
     varying vec3 vDetail;
@@ -76,6 +77,7 @@ function createRingRenderer(canvas, options = {}) {
       gl_Position = vec4(center * camera + offset, -p.z * .3, camera);
       vPosition = p;
       vNormal = normalize(uRotation * aNormal);
+      vLocalNormal = aNormal;
       vLocal = aPosition;
       vDetail = aDetail;
     }
@@ -87,6 +89,7 @@ function createRingRenderer(canvas, options = {}) {
     uniform float uBlack;
     uniform float uGold;
     varying vec3 vNormal;
+    varying vec3 vLocalNormal;
     varying vec3 vPosition;
     varying vec3 vLocal;
     varying vec3 vDetail;
@@ -127,11 +130,18 @@ function createRingRenderer(canvas, options = {}) {
       bool goldCoat = refined && uGold>.5 && (material<.5 || (material>3.5 && material<4.5) || buttonRim || microphoneRim);
       bool blackCoat = refined && uBlack>.5 && (material<.5 || (material>3.5 && material<4.5) || buttonRim || microphoneRim);
       float theta = atan(vLocal.y,vLocal.x);
-      // Both holes are present in the trimmed exterior mesh.
+      // Finish is defined on the model surfaces, independent of camera angle.
+      // Mesh material 0 includes the casing and its edges: bead blast only
+      // the outermost radially facing side band, never its folded edges.
+      float rOuter=length(vLocal.xy);
+      float facingOut=dot(normalize(vLocalNormal),vec3(vLocal.xy/max(rOuter,.001),0.0));
+      float beadMask=material<.5 ? smoothstep(1.250,1.268,rOuter)
+        *smoothstep(.65,.93,facingOut)*(1.0-smoothstep(.304,.326,abs(vLocal.z))) : 0.0;
+      float linerMask=1.0-step(.49,abs(material-2.0));
       vec3 n=normalize(vNormal);
-      if (refined && (material<.5 || (material>3.5 && material<4.5))) {
+      if (refined && beadMask>.001) {
         vec3 microNormal=vec3(noise(vLocal*360.0),noise(vLocal.yzx*360.0),noise(vLocal.zxy*360.0))-.5;
-        n=normalize(n+microNormal*(material<.5?.068:.035));
+        n=normalize(n+microNormal*.068*beadMask);
       }
       vec3 eye=normalize(vec3(0.0,0.0,5.0)-vPosition);
       vec3 reflected=reflect(-eye,n);
@@ -147,10 +157,10 @@ function createRingRenderer(canvas, options = {}) {
       vec3 light=base*(.23+.53*diffuse+.13*fill)+environment(reflected,roughness)*(.32+.18*fresnel);
       if (refined) {
         float cadRim=smoothstep(.277,.342,abs(vLocal.z))*smoothstep(1.06,1.15,length(vLocal.xy));
-        roughness=.65;
-        if (material>.5 && material<1.5) roughness=.48;
-        if (material>1.5 && material<2.5) roughness=mix(.66,.45,cadRim);
-        if (material>3.5 && material<4.5) roughness=.58;
+        roughness=mix(.30,.65,beadMask);
+        if (material>.5 && material<1.5) roughness=.25;
+        if (linerMask>.5) roughness=mix(.29,.22,cadRim);
+        if (material>3.5 && material<4.5) roughness=.46;
         vec3 studioBounce=environment(reflected,roughness);
         float wrapKey=smoothstep(-.40,.94,dot(n,normalize(vec3(-.65,-.53,.94))));
         float wrapFill=.5+.5*dot(n,normalize(vec3(.9,.32,.49)));
@@ -161,9 +171,17 @@ function createRingRenderer(canvas, options = {}) {
         vec3 steel=studioBounce*conductor*vec3(.96,.98,1.0);
         float edgeGlint=cadRim*pow(max(0.0,dot(reflected,normalize(vec3(-.45,-.66,.72)))),2.5);
         light=studioBounce+vec3(.021*wrapKey+.013*wrapFill);
-        if (material<.5) light=steel*.86+vec3(.038);
+        if (material<.5) light=steel*mix(.84,.86,beadMask)+vec3(.038);
         if (material>.5 && material<1.5) light=steel*.74+vec3(.045);
-        if (material>1.5 && material<2.5) light=steel*mix(.72,.85,cadRim)+vec3(.043)+edgeGlint*vec3(.087,.090,.092);
+        if (linerMask>.5) {
+          float polishedKey=pow(max(0.0,dot(reflected,normalize(vec3(-.46,-.66,.62)))),7.1);
+          float polishedFill=pow(max(0.0,dot(reflected,normalize(vec3(.48,.51,.71)))),8.0);
+          float linerScrim=smoothstep(.22,.94,dot(reflected,normalize(vec3(-.83,.09,-.55))));
+          light=steel*mix(.82,.88,cadRim)+vec3(.025)
+            +linerScrim*vec3(.296,.307,.316)*(1.0-cadRim*.45)
+            +edgeGlint*vec3(.081,.085,.087)
+            +vec3(.25*polishedKey+.14*polishedFill);
+        }
         if (material>3.5 && material<4.5) light=steel*.83+vec3(.036);
         if (material>2.5 && material<3.5) light=vec3(.012);
         if (blackCoat) {
@@ -172,12 +190,9 @@ function createRingRenderer(canvas, options = {}) {
         }
       }
       if (goldCoat) light*=vec3(1.10,.53,.32);
-      float grain=noise(vLocal*550.0)-.5;
-      if (material<.5 || (material>3.5 && material<4.5)) light+=grain*(blackCoat ? .0028 : (refined ? .025+.025*clamp(dot(light,vec3(.333)),0.0,1.0) : .045))*(goldCoat ? vec3(1.10,.53,.32) : vec3(1.0));
-      if (material>1.5 && material<2.5) {
-        float brushed=sin(vLocal.z*1800.0+sin(theta*500.0))*.0016;
-        light+=brushed;
-        if (refined) light+=(noise(vec3(theta*160.0,vLocal.z*1900.0,0.0))-.5)*.012;
+      if (beadMask>.001) {
+        float grain=noise(vLocal*550.0)-.5;
+        light+=grain*beadMask*(blackCoat ? .0028 : .025+.025*clamp(dot(light,vec3(.333)),0.0,1.0));
       }
       if (material>4.5 && material<5.5) {
         // Woven microphone mesh, a dark recessed opening with thin crossing wires.
