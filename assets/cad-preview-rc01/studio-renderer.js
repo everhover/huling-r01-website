@@ -28,7 +28,7 @@ function createRingRenderer(canvas, options = {}) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!gl) {
     const fallback = document.createElement('img');
-    fallback.src = 'assets/cad-preview-rc01/studio-silver.png?v=7';
+    fallback.src = 'assets/cad-preview-rc01/studio-silver.png?v=8';
     fallback.alt=renderLocale==='en'?'HULING R01 ring':renderLocale==='ja'?'HULING R01 リング':'乎灵灵 R01 戒指';
     fallback.className = 'ring-fallback';
     canvas.style.visibility = 'hidden';
@@ -38,7 +38,7 @@ function createRingRenderer(canvas, options = {}) {
       available: true,
       resize() {},
       draw(view,width,height,led,finish = 'silver') {
-        fallback.src = refined ? `assets/cad-preview-rc01/studio-${finish==='black'?'black':'silver'}.png?v=7` : 'assets/r01-silver-fallback.png';
+        fallback.src = refined ? `assets/cad-preview-rc01/studio-${finish==='black'?'black':'silver'}.png?v=8` : 'assets/r01-silver-fallback.png';
         fallback.alt=`HULING R01 · ${finishNames[finish] || finishNames.silver}`;
         const size=Math.min(width,height)*view.size/.32;
         Object.assign(fallback.style,{
@@ -159,7 +159,7 @@ function createRingRenderer(canvas, options = {}) {
         float cadRim=smoothstep(.277,.342,abs(vLocal.z))*smoothstep(1.06,1.15,length(vLocal.xy));
         roughness=mix(.30,.65,beadMask);
         if (material>.5 && material<1.5) roughness=.25;
-        if (linerMask>.5) roughness=mix(.29,.22,cadRim);
+        if (linerMask>.5) roughness=mix(.19,.16,cadRim);
         if (material>3.5 && material<4.5) roughness=.46;
         vec3 studioBounce=environment(reflected,roughness);
         float wrapKey=smoothstep(-.40,.94,dot(n,normalize(vec3(-.65,-.53,.94))));
@@ -174,13 +174,23 @@ function createRingRenderer(canvas, options = {}) {
         if (material<.5) light=steel*mix(.84,.86,beadMask)+vec3(.038);
         if (material>.5 && material<1.5) light=steel*.74+vec3(.045);
         if (linerMask>.5) {
-          float polishedKey=pow(max(0.0,dot(reflected,normalize(vec3(-.46,-.66,.62)))),7.1);
-          float polishedFill=pow(max(0.0,dot(reflected,normalize(vec3(.48,.51,.71)))),8.0);
-          float linerScrim=smoothstep(.22,.94,dot(reflected,normalize(vec3(-.83,.09,-.55))));
-          light=steel*mix(.82,.88,cadRim)+vec3(.025)
-            +linerScrim*vec3(.296,.307,.316)*(1.0-cadRim*.45)
-            +edgeGlint*vec3(.081,.085,.087)
-            +vec3(.25*polishedKey+.14*polishedFill);
+          // Two seamless studio reflection cards plus a darker divider.
+          // Using the reflected ray lets the light band sweep over the liner.
+          float paneX=dot(reflected,normalize(vec3(.84,.22,.38)));
+          float paneY=dot(reflected,normalize(vec3(-.27,.91,.31)));
+          float broadRibbon=smoothstep(-.90,-.65,paneX)
+            *(1.0-smoothstep(-.31,-.07,paneX));
+          float ribbonTop=.56+.44*smoothstep(-.47,.51,paneY);
+          float darkCard=exp(-pow((paneX-.13)/.225,2.0));
+          float counterRibbon=smoothstep(.26,.47,paneX)
+            *(1.0-smoothstep(.67,.89,paneX));
+          float diffuseShadow=.63-.24*darkCard;
+          float rimRibbon=pow(max(0.0,dot(reflected,normalize(vec3(-.38,-.65,.67)))),4.25);
+          light=steel*diffuseShadow+vec3(.034)
+            +broadRibbon*ribbonTop*vec3(1.11,1.17,1.20)*(1.0-cadRim*.25)
+            +counterRibbon*vec3(.25,.27,.30)
+            +cadRim*rimRibbon*vec3(.37,.39,.40)
+            +edgeGlint*vec3(.041,.043,.045);
         }
         if (material>3.5 && material<4.5) light=steel*.83+vec3(.036);
         if (material>2.5 && material<3.5) light=vec3(.012);
