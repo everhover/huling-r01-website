@@ -28,7 +28,7 @@ function createRingRenderer(canvas, options = {}) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!gl) {
     const fallback = document.createElement('img');
-    fallback.src = 'assets/cad-preview-rc01/studio-silver.png?v=10';
+    fallback.src = 'assets/cad-preview-rc01/studio-silver.png?v=11';
     fallback.alt=renderLocale==='en'?'HULING R01 ring':renderLocale==='ja'?'HULING R01 リング':'乎灵灵 R01 戒指';
     fallback.className = 'ring-fallback';
     canvas.style.visibility = 'hidden';
@@ -38,7 +38,7 @@ function createRingRenderer(canvas, options = {}) {
       available: true,
       resize() {},
       draw(view,width,height,led,finish = 'silver') {
-        fallback.src = refined ? `assets/cad-preview-rc01/studio-${finish==='black'?'black':'silver'}.png?v=10` : 'assets/r01-silver-fallback.png';
+        fallback.src = refined ? `assets/cad-preview-rc01/studio-${finish==='black'?'black':'silver'}.png?v=11` : 'assets/r01-silver-fallback.png';
         fallback.alt=`HULING R01 · ${finishNames[finish] || finishNames.silver}`;
         const size=Math.min(width,height)*view.size/.32;
         Object.assign(fallback.style,{
@@ -143,10 +143,12 @@ function createRingRenderer(canvas, options = {}) {
       float beadMask=material<.5 ? smoothstep(1.250,1.268,rOuter)
         *smoothstep(.65,.93,facingOut)*(1.0-smoothstep(.304,.326,abs(vLocal.z))) : 0.0;
       float linerMask=1.0-step(.49,abs(material-2.0));
+      bool matteKey=material>3.5 && material<4.5;
+      float exteriorMatte=max(beadMask,matteKey ? 1.0 : 0.0);
       vec3 n=normalize(vNormal);
-      if (refined && beadMask>.001) {
+      if (refined && exteriorMatte>.001) {
         vec3 microNormal=vec3(noise(vLocal*360.0),noise(vLocal.yzx*360.0),noise(vLocal.zxy*360.0))-.5;
-        n=normalize(n+microNormal*.068*beadMask);
+        n=normalize(n+microNormal*.068*exteriorMatte);
       }
       vec3 eye=normalize(vec3(0.0,0.0,5.0)-vPosition);
       vec3 reflected=reflect(-eye,n);
@@ -244,7 +246,7 @@ function createRingRenderer(canvas, options = {}) {
       }
       // Photo-calibrated sRGB studio response, with broad light reflected by
       // the bead blast and more directional bands on the mirror-polished liner.
-      if (refined && material<.5 && !blackCoat && !goldCoat) {
+      if (refined && (material<.5 || matteKey) && !blackCoat && !goldCoat) {
         vec3 keyDirection=normalize(vec3(-.895,-.335,.289));
         vec3 fillDirection=normalize(vec3(-.812,.532,-.23));
         float key=pow(max(0.,dot(reflected,keyDirection)),6.4);
@@ -255,7 +257,9 @@ function createRingRenderer(canvas, options = {}) {
           +fillSoft*vec3(.155,.153,.155)
           +upper*vec3(.091,.095,.093);
         matte += (noise(vLocal*560.)-.5)*.036*(.95-.20*key);
-        light=mix(light,matte,beadMask);
+        // Identical photographed matte steel on the shell and button:
+        // each surface still reflects light according to its actual CAD normal.
+        light=mix(light,matte,exteriorMatte);
         // Dark seal line between the outer rim and inner polished face.
         float seam=1.-smoothstep(.006,.011,abs(rOuter-1.242));
         light=mix(light,light*.29,seam*smoothstep(.306,.331,abs(vLocal.z))*(1.-beadMask));
@@ -275,17 +279,6 @@ function createRingRenderer(canvas, options = {}) {
         lip*=1.-seal*.79;
         light=mix(light,lip,lipFace*.88);
       }
-      if (refined && material>3.5 && material<4.5 && !blackCoat && !goldCoat) {
-        float t=dot(vLocal.xy,vec2(-.179,.984));
-        vec2 p=vec2(t,vLocal.z);
-        float key=clamp(.52+dot(p,normalize(vec2(.8,.47)))*2.0,0.,1.);
-        float dome=clamp(1.-length(p)*2.1,0.,1.);
-        vec3 button=vec3(.522,.552,.586)+vec3(.175,.164,.149)*key+
-          dome*vec3(.174,.169,.159)+(noise(vLocal*535.)-.5)*.025;
-        float edge=smoothstep(.194,.228,length(p));
-        float outline=pow(max(0.,dot(reflected,normalize(vec3(-.87,-.34,.35)))),3.0);
-        light=mix(button,vec3(.24,.255,.273)+outline*.41,edge*.83);
-      }
       if (refined && linerMask>.5 && !microphoneRim) {
         float inward=smoothstep(.29,.86,-facingOut);
         if (!blackCoat && uBlack<.5 && uGold<.5) {
@@ -301,8 +294,10 @@ function createRingRenderer(canvas, options = {}) {
         // Cylindrical, model-space mask: exact English vector artwork, not a
         // font. The darker cut and restrained edge follow the polished steel.
         float azimuth=angularDistance(theta,-3.05);
-        vec2 logoUV=vec2(.5-azimuth/1.66,(vLocal.z+.259)/.286);
-        if (inward>.01 && abs(azimuth)<.87 && abs(vLocal.z+.116)<.17) {
+        // The wall faces are symmetric from z=-.271625 to +.271625.
+        // Zero places the midline between the two rims, in every camera view.
+        vec2 logoUV=vec2(.5-azimuth/1.66,.5+vLocal.z/.286);
+        if (inward>.01 && abs(azimuth)<.87 && abs(vLocal.z)<.17) {
           float cut=logoInk(logoUV);
           float edge=logoInk(logoUV+vec2(.0036,.010))-
                      logoInk(logoUV-vec2(.0036,.010));
